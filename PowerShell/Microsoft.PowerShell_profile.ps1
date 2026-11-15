@@ -105,7 +105,7 @@ if ((New-Object Security.Principal.WindowsPrincipal ([Security.Principal.Windows
   }
 }
 
-Set-ExecutionPolicy Bypass -Scope Process
+$env:PSExecutionPolicyPreference = 'Bypass'
 Invoke-Command -ScriptBlock {
   $local_profile = [System.Environment]::GetFolderPath("MyDocuments") + "\PowerShell\local_profile.psm1"
   if (Test-Path $local_profile) {
