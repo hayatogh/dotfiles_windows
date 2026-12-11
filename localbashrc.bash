@@ -49,7 +49,7 @@ MSYS)
 	_load_if_readable /usr/share/git/git-prompt.sh
 	;;
 WSL)
-	LC_CTYPE=en_US.UTF-8
+	LC_CTYPE=c.utf8
 
 	alias shutdown='wsl.exe --shutdown'
 	;;
