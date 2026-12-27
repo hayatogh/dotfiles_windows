@@ -9,6 +9,7 @@ Set-PSReadlineKeyHandler Ctrl+k ForwardDeleteLine
 Set-PSReadlineKeyHandler Ctrl+d ViAcceptLineOrExit
 Set-PSReadlineKeyHandler Ctrl+n HistorySearchForward
 Set-PSReadlineKeyHandler Ctrl+p HistorySearchBackward
+Set-PSReadLineKeyHandler Ctrl+Alt+w UnixWordRubout
 Set-PSReadlineKeyHandler Tab MenuComplete
 function _regex_rubout {
   param($re)
@@ -17,18 +18,15 @@ function _regex_rubout {
   [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line, [ref]$cursor)
   [Microsoft.PowerShell.PSConsoleReadLine]::Replace(0, $cursor, ($line.SubString(0, $cursor) -replace $re, ''))
 }
-Set-PSReadlineKeyHandler Ctrl+Alt+w { _regex_rubout('[^ ]* *$') }
 Set-PSReadlineKeyHandler Alt+/ { _regex_rubout('[^/\\ ]*(/|\\)? *$') }
 
 function prompt {
-  $(if (Test-Path variable:/PSDebugContext) { '[DBG]: ' }) + "$env:USERNAME@$env:COMPUTERNAME " + $(Get-Location) + $(if ($NestedPromptLevel -ge 1) { '>>' }) + '> '
+  $(if ($null -ne $PSDebugContext) { '[DBG]: ' }) + "$env:USERNAME@$env:COMPUTERNAME $PWD" + $(if ($NestedPromptLevel -ge 1) { '>>' }) + '> '
 }
 
-function ee {
-  exit
-}
-Remove-Alias type
-function type {
+function ll { Get-ChildItem -Force @args }
+function su { Start-Process -Verb RunAs wt }
+function which {
   param ([switch]$a)
   $params = @{}
   if ($a) {
@@ -38,55 +36,13 @@ function type {
     $_ | Format-Table Name, CommandType, Definition -AutoSize -Wrap | Out-String -Width 512
   }
 }
-function ll {
-  Get-ChildItem -Force @args
-}
 function open {
-  param ([string[]]$a)
-  if ($a.Length -eq 0) {
-    Invoke-Item .
-  } else {
-    Invoke-Item $a
-  }
+  param ([Parameter(ValueFromRemainingArguments)][string[]]$a)
+  if ($a) { Invoke-Item $a } else { Invoke-Item . }
 }
-Set-Alias e open
-function su {
-  Start-Process -Verb RunAs wt
-}
+$alias:e = 'open'
 
-function create_shortcuts {
-  $document = [Environment]::GetFolderPath("MyDocuments")
-  $shortcuts = @(
-    @{
-      name   = $document + "\firefox - 2.lnk"
-      target = "C:\Program Files\Mozilla Firefox ESR\firefox.exe"
-      args   = "-P X"
-    }
-    @{
-      name   = $document + "\WSL.lnk"
-      target = $env:LOCALAPPDATA + "\wsltty\bin\mintty.exe"
-      args   = "--WSL -~ -"
-    }
-  )
-
-  $shell = New-Object -ComObject "WScript.Shell"
-  $shortcuts | % {
-    $s = $shell.CreateShortcut($_.name)
-    $s.TargetPath = $_.target
-    if ($_.ContainsKey('args')) {
-      $s.Arguments = $_.args
-    }
-    if ($_.ContainsKey('wd')) {
-      $s.WorkingDirectory = $_.wd
-    }
-    if ($_.ContainsKey('style')) {
-      $s.WindowStyle = $_.style
-    }
-    $s.Save()
-  }
-}
-
-if ((New-Object Security.Principal.WindowsPrincipal ([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+if ([Environment]::IsPrivilegedProcess) {
   function register_ahk {
     $name     = "ahk"
     $action   = New-ScheduledTaskAction -Execute "`"C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe`"" -Argument ("`"" + [Environment]::GetFolderPath("MyDocuments") + "\base.ahk`"")
@@ -106,9 +62,9 @@ if ((New-Object Security.Principal.WindowsPrincipal ([Security.Principal.Windows
 }
 
 $env:PSExecutionPolicyPreference = 'Bypass'
-Invoke-Command -ScriptBlock {
-  $local_profile = [System.Environment]::GetFolderPath("MyDocuments") + "\PowerShell\local_profile.psm1"
-  if (Test-Path $local_profile) {
+& {
+  $local_profile = [Environment]::GetFolderPath('MyDocuments') + '\PowerShell\local_profile.psm1'
+  if ([IO.File]::Exists($local_profile)) {
     Import-Module $local_profile
   }
 }
